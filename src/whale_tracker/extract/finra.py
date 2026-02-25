@@ -24,9 +24,7 @@ from whale_tracker.extract.base import rate_limit
 logger = logging.getLogger(__name__)
 
 FINRA_API_BASE = "https://api.finra.org/data/group/otcMarket/name"
-FINRA_SHORT_VOLUME_URL = (
-    "https://cdn.finra.org/equity/regsho/daily/CNMSshvol{ymd}.txt"
-)
+FINRA_SHORT_VOLUME_URL = "https://cdn.finra.org/equity/regsho/daily/CNMSshvol{ymd}.txt"
 
 _HEADERS: dict[str, str] = {"Accept": "application/json"}
 if FINRA_API_KEY:
@@ -38,6 +36,7 @@ def _cache_path(subdir: str, d: date, suffix: str) -> Path:
 
 
 # ── Short Sale Volume (RegSHO daily file — free, no auth) ───────────────
+
 
 def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, Any]]:
     """Download the FINRA/RegSHO daily short-sale volume file for *d*.
@@ -72,14 +71,16 @@ def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, A
         if len(parts) < 5:
             continue
         try:
-            rows.append({
-                "report_date": d.isoformat(),
-                "symbol": parts[1].strip(),
-                "short_volume": float(parts[2]),
-                "short_exempt_volume": float(parts[3]),
-                "total_volume": float(parts[4]),
-                "ingest_source": "FINRA",
-            })
+            rows.append(
+                {
+                    "report_date": d.isoformat(),
+                    "symbol": parts[1].strip(),
+                    "short_volume": float(parts[2]),
+                    "short_exempt_volume": float(parts[3]),
+                    "total_volume": float(parts[4]),
+                    "ingest_source": "FINRA",
+                }
+            )
         except (ValueError, IndexError):
             logger.debug("Bad FINRA short volume line: %s", line)
     logger.info("Parsed %d short-volume rows for %s", len(rows), d)
@@ -87,6 +88,7 @@ def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, A
 
 
 # ── Block Summary (FINRA Query API) ─────────────────────────────────────
+
 
 def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]:
     """Fetch block-trade summary from the FINRA Query API for *d*.
@@ -102,9 +104,15 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
 
     url = f"{FINRA_API_BASE}/blocksSummary"
     params: dict[str, str | int] = {
-        "compareFilters": json.dumps([
-            {"fieldName": "tradeReportDate", "fieldValue": d.isoformat(), "compareType": "EQUAL"}
-        ]),
+        "compareFilters": json.dumps(
+            [
+                {
+                    "fieldName": "tradeReportDate",
+                    "fieldValue": d.isoformat(),
+                    "compareType": "EQUAL",
+                }
+            ]
+        ),
         "limit": 5000,
         "offset": 0,
     }
@@ -118,14 +126,16 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
         raw = resp.json()
 
         for rec in raw:
-            rows.append({
-                "trade_date": d.isoformat(),
-                "symbol": rec.get("symbolCode", rec.get("symbol", "")),
-                "total_trades": rec.get("totalNbOfTrades"),
-                "total_shares": rec.get("totalQuantity"),
-                "total_notional": rec.get("totalNotional"),
-                "ingest_source": "FINRA",
-            })
+            rows.append(
+                {
+                    "trade_date": d.isoformat(),
+                    "symbol": rec.get("symbolCode", rec.get("symbol", "")),
+                    "total_trades": rec.get("totalNbOfTrades"),
+                    "total_shares": rec.get("totalQuantity"),
+                    "total_notional": rec.get("totalNotional"),
+                    "ingest_source": "FINRA",
+                }
+            )
 
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(json.dumps(rows, default=str), encoding="utf-8")
@@ -135,7 +145,8 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
         status = exc.response.status_code if exc.response is not None else None
         logger.warning(
             "FINRA block summary HTTP %s for %s — returning empty",
-            status, d,
+            status,
+            d,
         )
     except Exception:
         logger.warning("FINRA block summary failed for %s", d, exc_info=True)

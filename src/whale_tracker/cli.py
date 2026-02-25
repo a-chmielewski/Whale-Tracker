@@ -12,7 +12,6 @@ import argparse
 import logging
 import sys
 from datetime import date, timedelta
-from pathlib import Path
 
 from whale_tracker.config import LOG_LEVEL
 
@@ -37,6 +36,7 @@ def _parse_quarter(label: str) -> tuple[int, int]:
 
 
 # ── quarterly ────────────────────────────────────────────────────────────
+
 
 def _run_quarterly_345(year: int, quarter: int, *, force: bool = False) -> int:
     from whale_tracker.extract.sec_345 import download_345
@@ -118,16 +118,26 @@ def cmd_quarterly(args: argparse.Namespace) -> None:
 
 # ── daily ────────────────────────────────────────────────────────────────
 
+
 def _run_daily_edgar(d: date) -> int:
-    from whale_tracker.constants import DAILY_FORM_TYPES_BENEFICIAL, DAILY_FORM_TYPES_INSIDER
-    from whale_tracker.extract.edgar_daily import fetch_daily_index, fetch_filing_content
+    from whale_tracker.constants import (
+        DAILY_FORM_TYPES_BENEFICIAL,
+        DAILY_FORM_TYPES_INSIDER,
+    )
+    from whale_tracker.extract.edgar_daily import (
+        fetch_daily_index,
+        fetch_filing_content,
+    )
     from whale_tracker.load.writer import (
         get_known_accessions,
         record_etl_run,
         write_beneficial_ownership,
         write_insider_data,
     )
-    from whale_tracker.transform.edgar_filing_parser import parse_13d_13g, parse_ownership_xml
+    from whale_tracker.transform.edgar_filing_parser import (
+        parse_13d_13g,
+        parse_ownership_xml,
+    )
 
     PROGRESS_INTERVAL = 100
 
@@ -140,7 +150,9 @@ def _run_daily_edgar(d: date) -> int:
     new_count = len(all_accessions) - len(known_accessions)
     logger.info(
         "Daily EDGAR %s: %d filings to fetch, %d already in DB (skipping)",
-        d, new_count, total - new_count,
+        d,
+        new_count,
+        total - new_count,
     )
 
     insider_subs = []
@@ -163,7 +175,9 @@ def _run_daily_edgar(d: date) -> int:
             try:
                 raw = fetch_filing_content(filing)
             except Exception:
-                logger.warning("Failed to fetch %s — skipping", filing.filing_url, exc_info=True)
+                logger.warning(
+                    "Failed to fetch %s — skipping", filing.filing_url, exc_info=True
+                )
             else:
                 fetched += 1
                 if filing.form_type in DAILY_FORM_TYPES_INSIDER:
@@ -191,15 +205,21 @@ def _run_daily_edgar(d: date) -> int:
         if i % PROGRESS_INTERVAL == 0:
             logger.info(
                 "Progress: %d/%d filings processed (%d fetched, %d skipped)",
-                i, total, fetched, skipped,
+                i,
+                total,
+                fetched,
+                skipped,
             )
 
     total = 0
     if insider_subs:
         counts = write_insider_data(
-            insider_subs, insider_owners,
-            insider_nd_trans, insider_nd_hold,
-            insider_d_trans, insider_d_hold,
+            insider_subs,
+            insider_owners,
+            insider_nd_trans,
+            insider_nd_hold,
+            insider_d_trans,
+            insider_d_hold,
         )
         total += sum(counts.values())
 
@@ -219,7 +239,10 @@ def _run_daily_finra(d: date) -> int:
         write_finra_block_summary,
         write_finra_short_interest,
     )
-    from whale_tracker.transform.finra import validate_block_summary, validate_short_interest
+    from whale_tracker.transform.finra import (
+        validate_block_summary,
+        validate_short_interest,
+    )
 
     logger.info("=== Daily FINRA: %s ===", d)
     total = 0
@@ -270,12 +293,15 @@ def cmd_daily(args: argparse.Namespace) -> None:
 
 # ── init-db ──────────────────────────────────────────────────────────────
 
+
 def cmd_init_db(args: argparse.Namespace) -> None:
     from whale_tracker.load.writer import init_db
+
     init_db()
 
 
 # ── main ─────────────────────────────────────────────────────────────────
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -291,8 +317,12 @@ def build_parser() -> argparse.ArgumentParser:
     q = sub.add_parser("quarterly", help="Run quarterly bulk ETL")
     q.add_argument("--source", required=True, choices=["345", "13f", "all"])
     q.add_argument("--quarter", help="Single quarter, e.g. 2025-Q4")
-    q.add_argument("--quarters", nargs=2, metavar=("START", "END"),
-                    help="Quarter range, e.g. 2024-Q1 2025-Q4")
+    q.add_argument(
+        "--quarters",
+        nargs=2,
+        metavar=("START", "END"),
+        help="Quarter range, e.g. 2024-Q1 2025-Q4",
+    )
     q.add_argument("--force", action="store_true", help="Re-download even if cached")
 
     # daily

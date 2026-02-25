@@ -56,6 +56,7 @@ def _clean(value: str | None) -> str | None:
 # Mapping functions
 # ---------------------------------------------------------------------------
 
+
 def _map_coverpage(row: dict[str, str]) -> dict[str, Any]:
     return {
         "accession_number": _clean(row.get("ACCESSION_NUMBER")),
@@ -97,6 +98,7 @@ def _map_infotable(row: dict[str, str], idx: int) -> dict[str, Any]:
 # Public API
 # ---------------------------------------------------------------------------
 
+
 class Form13FData:
     """Container for parsed Form 13F data from one quarterly ZIP."""
 
@@ -121,7 +123,9 @@ def parse_13f_zip(zip_path: Path) -> Form13FData:
                     data.filings.append(_map_coverpage(row))
                 except Exception:
                     logger.debug("Bad COVERPAGE row: %s", row, exc_info=True)
-            logger.info("Parsed %d 13F filings from %s", len(data.filings), zip_path.name)
+            logger.info(
+                "Parsed %d 13F filings from %s", len(data.filings), zip_path.name
+            )
 
         # Info tables → institutional_holdings
         member = _find_file_in_zip(zf, "INFOTABLE")

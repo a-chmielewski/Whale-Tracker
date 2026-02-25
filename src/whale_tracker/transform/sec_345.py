@@ -69,6 +69,7 @@ def _clean(value: str | None) -> str | None:
 # Mapping functions:  raw TSV row → canonical dict matching schema.sql tables
 # ---------------------------------------------------------------------------
 
+
 def _map_submission(row: dict[str, str]) -> dict[str, Any]:
     return {
         "accession_number": _clean(row.get("ACCESSION_NUMBER")),
@@ -149,7 +150,9 @@ def _map_deriv_trans(row: dict[str, str], idx: int) -> dict[str, Any]:
         "exercise_date": _clean(row.get("EXERCISE_DATE")),
         "expiration_date": _clean(row.get("EXPIRATION_DATE")),
         "underlying_security_title": _clean(row.get("UNDERLYING_SECURITY_TITLE")),
-        "underlying_security_shares": _safe_float(row.get("UNDERLYING_SECURITY_SHARES")),
+        "underlying_security_shares": _safe_float(
+            row.get("UNDERLYING_SECURITY_SHARES")
+        ),
         "shares_owned_after": _safe_float(row.get("SHRS_OWND_FOLWNG_TRANS")),
         "direct_or_indirect": _clean(row.get("DIRECT_INDIRECT_OWNERSHIP")),
         "nature_of_ownership": _clean(row.get("NATURE_OF_OWNERSHIP")),
@@ -165,7 +168,9 @@ def _map_deriv_holding(row: dict[str, str], idx: int) -> dict[str, Any]:
         "exercise_date": _clean(row.get("EXERCISE_DATE")),
         "expiration_date": _clean(row.get("EXPIRATION_DATE")),
         "underlying_security_title": _clean(row.get("UNDERLYING_SECURITY_TITLE")),
-        "underlying_security_shares": _safe_float(row.get("UNDERLYING_SECURITY_SHARES")),
+        "underlying_security_shares": _safe_float(
+            row.get("UNDERLYING_SECURITY_SHARES")
+        ),
         "shares_owned": _safe_float(row.get("SHRS_OWND_FOLWNG_TRANS")),
         "direct_or_indirect": _clean(row.get("DIRECT_INDIRECT_OWNERSHIP")),
         "nature_of_ownership": _clean(row.get("NATURE_OF_OWNERSHIP")),
@@ -175,6 +180,7 @@ def _map_deriv_holding(row: dict[str, str], idx: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 class Form345Data:
     """Container for parsed Form 345 data from one quarterly ZIP."""
@@ -211,7 +217,9 @@ def parse_345_zip(zip_path: Path) -> Form345Data:
                     data.submissions.append(_map_submission(row))
                 except Exception:
                     logger.debug("Bad SUBMISSION row: %s", row, exc_info=True)
-            logger.info("Parsed %d submissions from %s", len(data.submissions), zip_path.name)
+            logger.info(
+                "Parsed %d submissions from %s", len(data.submissions), zip_path.name
+            )
 
         # Reporting owners
         member = _find_file_in_zip(zf, "REPORTINGOWNER")
@@ -238,7 +246,9 @@ def parse_345_zip(zip_path: Path) -> Form345Data:
                     )
                 except Exception:
                     logger.debug("Bad NONDERIV_TRANS row: %s", row, exc_info=True)
-            logger.info("Parsed %d non-deriv transactions", len(data.nonderiv_transactions))
+            logger.info(
+                "Parsed %d non-deriv transactions", len(data.nonderiv_transactions)
+            )
 
         # Non-derivative holdings
         member = _find_file_in_zip(zf, "NONDERIV_HOLDING")

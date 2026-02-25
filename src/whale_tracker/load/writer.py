@@ -61,6 +61,7 @@ def _upsert_batch(
 
 # ── Public write functions ───────────────────────────────────────────────
 
+
 def write_insider_data(
     submissions: list[dict[str, Any]],
     reporting_owners: list[dict[str, Any]],
@@ -75,12 +76,24 @@ def write_insider_data(
     conn = _get_connection(db_path)
     try:
         counts = {}
-        counts["insider_submissions"] = _upsert_batch(conn, "insider_submissions", submissions)
-        counts["insider_reporting_owners"] = _upsert_batch(conn, "insider_reporting_owners", reporting_owners)
-        counts["insider_nonderiv_transactions"] = _upsert_batch(conn, "insider_nonderiv_transactions", nonderiv_transactions)
-        counts["insider_nonderiv_holdings"] = _upsert_batch(conn, "insider_nonderiv_holdings", nonderiv_holdings)
-        counts["insider_deriv_transactions"] = _upsert_batch(conn, "insider_deriv_transactions", deriv_transactions)
-        counts["insider_deriv_holdings"] = _upsert_batch(conn, "insider_deriv_holdings", deriv_holdings)
+        counts["insider_submissions"] = _upsert_batch(
+            conn, "insider_submissions", submissions
+        )
+        counts["insider_reporting_owners"] = _upsert_batch(
+            conn, "insider_reporting_owners", reporting_owners
+        )
+        counts["insider_nonderiv_transactions"] = _upsert_batch(
+            conn, "insider_nonderiv_transactions", nonderiv_transactions
+        )
+        counts["insider_nonderiv_holdings"] = _upsert_batch(
+            conn, "insider_nonderiv_holdings", nonderiv_holdings
+        )
+        counts["insider_deriv_transactions"] = _upsert_batch(
+            conn, "insider_deriv_transactions", deriv_transactions
+        )
+        counts["insider_deriv_holdings"] = _upsert_batch(
+            conn, "insider_deriv_holdings", deriv_holdings
+        )
         for table, n in counts.items():
             if n:
                 logger.info("Loaded %d rows into %s", n, table)
@@ -99,8 +112,12 @@ def write_institutional_data(
     conn = _get_connection(db_path)
     try:
         counts = {}
-        counts["institutional_filings"] = _upsert_batch(conn, "institutional_filings", filings)
-        counts["institutional_holdings"] = _upsert_batch(conn, "institutional_holdings", holdings)
+        counts["institutional_filings"] = _upsert_batch(
+            conn, "institutional_filings", filings
+        )
+        counts["institutional_holdings"] = _upsert_batch(
+            conn, "institutional_holdings", holdings
+        )
         for table, n in counts.items():
             if n:
                 logger.info("Loaded %d rows into %s", n, table)

@@ -3,7 +3,6 @@
 import zipfile
 from pathlib import Path
 
-
 from whale_tracker.transform.sec_345 import Form345Data, parse_345_zip
 
 SUBMISSION_HEADER = (
@@ -19,9 +18,7 @@ REPORTING_OWNER_HEADER = (
     "ACCESSION_NUMBER\tOWNER_CIK\tOWNER_NAME\tIS_DIRECTOR\tIS_OFFICER\t"
     "IS_TEN_PERCENT_OWNER\tIS_OTHER\tOFFICER_TITLE\tSTREET1\tSTREET2\tCITY\tSTATE\tZIP"
 )
-REPORTING_OWNER_ROW = (
-    "0001234567-25-000001\t99999\tJohn Doe\t1\t1\t0\t0\tCEO\t123 Main\t\tNew York\tNY\t10001"
-)
+REPORTING_OWNER_ROW = "0001234567-25-000001\t99999\tJohn Doe\t1\t1\t0\t0\tCEO\t123 Main\t\tNew York\tNY\t10001"
 
 NONDERIV_TRANS_HEADER = (
     "ACCESSION_NUMBER\tSECURITY_TITLE\tTRANS_DATE\tDEEMED_EXECUTION_DATE\t"
@@ -29,9 +26,7 @@ NONDERIV_TRANS_HEADER = (
     "TRANS_ACQUIRED_DISP_CD\tSHRS_OWND_FOLWNG_TRANS\tDIRECT_INDIRECT_OWNERSHIP\t"
     "NATURE_OF_OWNERSHIP"
 )
-NONDERIV_TRANS_ROW = (
-    "0001234567-25-000001\tCommon Stock\t2025-01-14\t\tP\t0\t10000\t25.50\tA\t50000\tD\t"
-)
+NONDERIV_TRANS_ROW = "0001234567-25-000001\tCommon Stock\t2025-01-14\t\tP\t0\t10000\t25.50\tA\t50000\tD\t"
 
 
 def _make_345_zip(tmp_path: Path) -> Path:
@@ -39,8 +34,12 @@ def _make_345_zip(tmp_path: Path) -> Path:
     zip_path = tmp_path / "test_form345.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr("SUBMISSION.tsv", f"{SUBMISSION_HEADER}\n{SUBMISSION_ROW}\n")
-        zf.writestr("REPORTINGOWNER.tsv", f"{REPORTING_OWNER_HEADER}\n{REPORTING_OWNER_ROW}\n")
-        zf.writestr("NONDERIV_TRANS.tsv", f"{NONDERIV_TRANS_HEADER}\n{NONDERIV_TRANS_ROW}\n")
+        zf.writestr(
+            "REPORTINGOWNER.tsv", f"{REPORTING_OWNER_HEADER}\n{REPORTING_OWNER_ROW}\n"
+        )
+        zf.writestr(
+            "NONDERIV_TRANS.tsv", f"{NONDERIV_TRANS_HEADER}\n{NONDERIV_TRANS_ROW}\n"
+        )
     return zip_path
 
 

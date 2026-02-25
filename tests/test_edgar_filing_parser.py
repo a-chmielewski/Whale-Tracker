@@ -1,6 +1,9 @@
 """Tests for the Form 4 and 13D/13G filing parsers."""
 
-from whale_tracker.transform.edgar_filing_parser import parse_13d_13g, parse_ownership_xml
+from whale_tracker.transform.edgar_filing_parser import (
+    parse_13d_13g,
+    parse_ownership_xml,
+)
 
 SAMPLE_FORM4_XML = """\
 <SEC-DOCUMENT>
@@ -79,7 +82,9 @@ def test_parse_form4_submission() -> None:
 
 def test_parse_form4_filing_date_fallback() -> None:
     """When no <FILED> header is present, filing_date should be None (caller fills it in)."""
-    result = parse_ownership_xml(SAMPLE_FORM4_XML.replace("<FILED>20250116\n", ""), "0001234567-25-000001")
+    result = parse_ownership_xml(
+        SAMPLE_FORM4_XML.replace("<FILED>20250116\n", ""), "0001234567-25-000001"
+    )
     assert result is not None
     assert result["submission"]["filing_date"] is None
 

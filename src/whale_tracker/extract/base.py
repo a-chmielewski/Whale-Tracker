@@ -6,7 +6,7 @@ from pathlib import Path
 
 import requests
 
-from whale_tracker.config import SEC_REQUEST_DELAY, SEC_USER_AGENT, get_cache_dir
+from whale_tracker.config import SEC_REQUEST_DELAY, SEC_USER_AGENT
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,9 @@ BACKOFF_FACTOR = 2  # seconds: 2, 4, 8
 
 def _get_session() -> requests.Session:
     session = requests.Session()
-    session.headers.update({"User-Agent": SEC_USER_AGENT, "Accept-Encoding": "gzip, deflate"})
+    session.headers.update(
+        {"User-Agent": SEC_USER_AGENT, "Accept-Encoding": "gzip, deflate"}
+    )
     return session
 
 
@@ -71,7 +73,7 @@ def download_file(
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
             if status == 429 or (status is not None and status >= 500):
-                wait = BACKOFF_FACTOR ** attempt
+                wait = BACKOFF_FACTOR**attempt
                 logger.warning("HTTP %s for %s — retrying in %ds", status, url, wait)
                 time.sleep(wait)
                 continue
@@ -79,7 +81,7 @@ def download_file(
             raise
 
         except requests.ConnectionError:
-            wait = BACKOFF_FACTOR ** attempt
+            wait = BACKOFF_FACTOR**attempt
             logger.warning("Connection error for %s — retrying in %ds", url, wait)
             time.sleep(wait)
             continue
@@ -106,7 +108,7 @@ def fetch_text(
         except requests.HTTPError as exc:
             status = exc.response.status_code if exc.response is not None else None
             if status == 429 or (status is not None and status >= 500):
-                wait = BACKOFF_FACTOR ** attempt
+                wait = BACKOFF_FACTOR**attempt
                 logger.warning("HTTP %s for %s — retrying in %ds", status, url, wait)
                 time.sleep(wait)
                 continue
@@ -114,7 +116,7 @@ def fetch_text(
             raise
 
         except requests.ConnectionError:
-            wait = BACKOFF_FACTOR ** attempt
+            wait = BACKOFF_FACTOR**attempt
             logger.warning("Connection error for %s — retrying in %ds", url, wait)
             time.sleep(wait)
             continue

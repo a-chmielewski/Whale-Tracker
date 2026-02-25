@@ -16,18 +16,15 @@ This module:
 import logging
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 
 from whale_tracker.config import get_cache_dir
 from whale_tracker.constants import (
     DAILY_FORM_TYPES_ALL,
-    DAILY_FORM_TYPES_BENEFICIAL,
-    DAILY_FORM_TYPES_INSIDER,
     EDGAR_ARCHIVES_BASE,
     EDGAR_DAILY_INDEX_BASE,
     QUARTER_MONTHS,
 )
-from whale_tracker.extract.base import download_file, fetch_text
+from whale_tracker.extract.base import fetch_text
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +35,9 @@ class DailyFiling:
     company_name: str
     cik: str
     date_filed: str
-    filename: str  # relative path on EDGAR, e.g. "edgar/data/12345/0001234-25-000001.txt"
+    filename: (
+        str  # relative path on EDGAR, e.g. "edgar/data/12345/0001234-25-000001.txt"
+    )
     filing_url: str = field(init=False)
 
     def __post_init__(self) -> None:

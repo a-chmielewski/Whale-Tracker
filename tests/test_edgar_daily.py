@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from whale_tracker.extract.edgar_daily import _parse_index, _index_url_for_date
+from whale_tracker.extract.edgar_daily import _index_url_for_date, _parse_index
 
 SAMPLE_INDEX = """\
 Form Type   Company Name                                                          CIK         Date Filed  Filename
@@ -16,6 +16,7 @@ SC 13D      GAMMA HOLDINGS LLC                                                  
 
 def test_parse_index_all_types() -> None:
     from whale_tracker.constants import DAILY_FORM_TYPES_ALL
+
     filings = _parse_index(SAMPLE_INDEX, form_types=DAILY_FORM_TYPES_ALL)
     # Should pick up 4, 4/A and SC 13D but not 10-K
     assert len(filings) == 3
