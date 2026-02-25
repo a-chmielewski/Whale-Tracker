@@ -17,6 +17,8 @@ dependencies = [
 dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
+    "pre-commit>=3.0",
+    "ruff>=0.3",
 ]
 postgres = [
     "psycopg2-binary>=2.9",
@@ -33,3 +35,14 @@ whale_tracker = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = []
+
+[tool.ruff.lint.isort]
+known-first-party = ["whale_tracker"]
