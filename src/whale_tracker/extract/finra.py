@@ -175,7 +175,9 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
         )
     except Exception:
         logger.warning(
-            "FINRA weekly block summary failed for week of %s", week_start, exc_info=True
+            "FINRA weekly block summary failed for week of %s",
+            week_start,
+            exc_info=True,
         )
 
     return rows

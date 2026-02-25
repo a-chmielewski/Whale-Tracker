@@ -371,13 +371,11 @@ def parse_ownership_xml(raw_text: str, accession_number: str) -> dict[str, Any] 
 # SGML <TYPE> tag inside the filing can use either spelling.  Both are matched
 # and then normalised to the abbreviated "SC 13D/G" form so that downstream
 # SQL filters (which use the short form) continue to work unchanged.
-_SCHEDULE_FORM_RE = re.compile(
-    r"<TYPE>((?:SC |SCHEDULE )13[DG](?:/A)?)", re.IGNORECASE
-)
+_SCHEDULE_FORM_RE = re.compile(r"<TYPE>((?:SC |SCHEDULE )13[DG](?:/A)?)", re.IGNORECASE)
 _FORM_TYPE_NORMALISE = {
-    "SCHEDULE 13D":   "SC 13D",
+    "SCHEDULE 13D": "SC 13D",
     "SCHEDULE 13D/A": "SC 13D/A",
-    "SCHEDULE 13G":   "SC 13G",
+    "SCHEDULE 13G": "SC 13G",
     "SCHEDULE 13G/A": "SC 13G/A",
 }
 

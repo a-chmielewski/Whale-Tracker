@@ -128,6 +128,7 @@ def conn() -> sqlite3.Connection:
 # Helpers to insert fixture rows
 # ---------------------------------------------------------------------------
 
+
 def _insert_insider_buy(
     db: sqlite3.Connection,
     accession: str,
@@ -165,14 +166,16 @@ def _insert_insider_buy(
 # Signal 1 — insider_buys
 # ---------------------------------------------------------------------------
 
+
 class TestInsiderBuys:
     def test_returns_empty_when_no_data(self, conn: sqlite3.Connection) -> None:
         result = insider_buys(conn, "2025-02-24", lookback_days=7)
         assert result == []
 
     def test_single_purchase_returned(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "ACC-001", "ACME", "Acme Corp", "O001",
-                            "2025-02-20", 1_000, 50.0)
+        _insert_insider_buy(
+            conn, "ACC-001", "ACME", "Acme Corp", "O001", "2025-02-20", 1_000, 50.0
+        )
         rows = insider_buys(conn, "2025-02-24", lookback_days=7)
         assert len(rows) == 1
         assert rows[0]["ticker"] == "ACME"
@@ -202,16 +205,19 @@ class TestInsiderBuys:
         assert all(r["ticker"] != "SELL" for r in rows)
 
     def test_excludes_outside_lookback(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "ACC-OLD", "OLD", "Old Corp", "O-OLD",
-                            "2025-02-01", 1_000, 10.0)
+        _insert_insider_buy(
+            conn, "ACC-OLD", "OLD", "Old Corp", "O-OLD", "2025-02-01", 1_000, 10.0
+        )
         rows = insider_buys(conn, "2025-02-24", lookback_days=7)
         assert all(r["ticker"] != "OLD" for r in rows)
 
     def test_aggregates_multiple_insiders(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "ACC-A1", "TICK", "Ticker Inc", "O001",
-                            "2025-02-22", 500, 20.0, idx=0)
-        _insert_insider_buy(conn, "ACC-A2", "TICK", "Ticker Inc", "O002",
-                            "2025-02-23", 300, 20.0, idx=0)
+        _insert_insider_buy(
+            conn, "ACC-A1", "TICK", "Ticker Inc", "O001", "2025-02-22", 500, 20.0, idx=0
+        )
+        _insert_insider_buy(
+            conn, "ACC-A2", "TICK", "Ticker Inc", "O002", "2025-02-23", 300, 20.0, idx=0
+        )
         rows = insider_buys(conn, "2025-02-24", lookback_days=7)
         tick_rows = [r for r in rows if r["ticker"] == "TICK"]
         assert len(tick_rows) == 1
@@ -219,10 +225,12 @@ class TestInsiderBuys:
         assert math.isclose(tick_rows[0]["notional_value"], 16_000.0)
 
     def test_sorted_by_notional_descending(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "ACC-B1", "SMALL", "Small Co", "O-S",
-                            "2025-02-20", 100, 5.0)
-        _insert_insider_buy(conn, "ACC-B2", "BIG", "Big Co", "O-B",
-                            "2025-02-20", 10_000, 50.0)
+        _insert_insider_buy(
+            conn, "ACC-B1", "SMALL", "Small Co", "O-S", "2025-02-20", 100, 5.0
+        )
+        _insert_insider_buy(
+            conn, "ACC-B2", "BIG", "Big Co", "O-B", "2025-02-20", 10_000, 50.0
+        )
         rows = insider_buys(conn, "2025-02-24", lookback_days=7)
         tickers = [r["ticker"] for r in rows]
         assert tickers.index("BIG") < tickers.index("SMALL")
@@ -232,28 +240,50 @@ class TestInsiderBuys:
 # Signal 2 — cluster_buys
 # ---------------------------------------------------------------------------
 
+
 class TestClusterBuys:
     def test_no_cluster_when_single_insider(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "C-001", "LONE", "Lone Corp", "O001",
-                            "2025-02-20", 1_000, 10.0)
+        _insert_insider_buy(
+            conn, "C-001", "LONE", "Lone Corp", "O001", "2025-02-20", 1_000, 10.0
+        )
         rows = cluster_buys(conn, "2025-02-24", lookback_days=7, min_insiders=2)
         assert all(r["ticker"] != "LONE" for r in rows)
 
     def test_detects_two_insiders_same_day(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "C-002a", "CLST", "Cluster Inc", "O001",
-                            "2025-02-22", 500, 10.0, idx=0)
-        _insert_insider_buy(conn, "C-002b", "CLST", "Cluster Inc", "O002",
-                            "2025-02-22", 300, 10.0, idx=0)
+        _insert_insider_buy(
+            conn,
+            "C-002a",
+            "CLST",
+            "Cluster Inc",
+            "O001",
+            "2025-02-22",
+            500,
+            10.0,
+            idx=0,
+        )
+        _insert_insider_buy(
+            conn,
+            "C-002b",
+            "CLST",
+            "Cluster Inc",
+            "O002",
+            "2025-02-22",
+            300,
+            10.0,
+            idx=0,
+        )
         rows = cluster_buys(conn, "2025-02-24", lookback_days=7, min_insiders=2)
         clst_rows = [r for r in rows if r["ticker"] == "CLST"]
         assert len(clst_rows) == 1
         assert clst_rows[0]["max_cluster_size"] >= 2
 
     def test_min_insiders_threshold_respected(self, conn: sqlite3.Connection) -> None:
-        _insert_insider_buy(conn, "C-003a", "DUO", "Duo Corp", "OA",
-                            "2025-02-20", 100, 10.0, idx=0)
-        _insert_insider_buy(conn, "C-003b", "DUO", "Duo Corp", "OB",
-                            "2025-02-20", 100, 10.0, idx=0)
+        _insert_insider_buy(
+            conn, "C-003a", "DUO", "Duo Corp", "OA", "2025-02-20", 100, 10.0, idx=0
+        )
+        _insert_insider_buy(
+            conn, "C-003b", "DUO", "Duo Corp", "OB", "2025-02-20", 100, 10.0, idx=0
+        )
         rows_3 = cluster_buys(conn, "2025-02-24", lookback_days=7, min_insiders=3)
         assert all(r["ticker"] != "DUO" for r in rows_3)
 
@@ -261,6 +291,7 @@ class TestClusterBuys:
 # ---------------------------------------------------------------------------
 # Signal 3 — new_large_stakes
 # ---------------------------------------------------------------------------
+
 
 class TestNewLargeStakes:
     def _insert_stake(
@@ -311,6 +342,7 @@ class TestNewLargeStakes:
 # Signal 4 — block_surge
 # ---------------------------------------------------------------------------
 
+
 class TestBlockSurge:
     def _insert_block(
         self,
@@ -331,6 +363,7 @@ class TestBlockSurge:
         # Insert 20 baseline days within the 20-day lookback window (Feb 4–23),
         # then a surge day on Feb 24 (the report date).
         from datetime import date, timedelta
+
         base = date(2025, 2, 4)
         for i in range(20):
             self._insert_block(
@@ -344,6 +377,7 @@ class TestBlockSurge:
 
     def test_no_surge_when_below_threshold(self, conn: sqlite3.Connection) -> None:
         from datetime import date, timedelta
+
         base = date(2025, 2, 4)
         for i in range(20):
             self._insert_block(
@@ -363,6 +397,7 @@ class TestBlockSurge:
 # ---------------------------------------------------------------------------
 # Signal 5 — short_momentum
 # ---------------------------------------------------------------------------
+
 
 class TestShortMomentum:
     def _insert_short(
@@ -417,6 +452,7 @@ class TestShortMomentum:
 # ---------------------------------------------------------------------------
 # Scorer component tests
 # ---------------------------------------------------------------------------
+
 
 class TestComponentScorers:
     def test_score_insider_zero_for_no_notional(self) -> None:
@@ -474,14 +510,21 @@ class TestComponentScorers:
 # compute_scores integration
 # ---------------------------------------------------------------------------
 
+
 class TestComputeScores:
     def test_empty_signals_returns_empty(self) -> None:
         assert compute_scores([], [], [], [], []) == []
 
     def test_ticker_from_single_signal(self) -> None:
-        buys = [{"ticker": "XYZ", "company": "Xyz Inc",
-                 "notional_value": 500_000, "insider_count": 1,
-                 "transaction_count": 1}]
+        buys = [
+            {
+                "ticker": "XYZ",
+                "company": "Xyz Inc",
+                "notional_value": 500_000,
+                "insider_count": 1,
+                "transaction_count": 1,
+            }
+        ]
         result = compute_scores(buys, [], [], [], [])
         assert len(result) == 1
         assert result[0]["ticker"] == "XYZ"
@@ -489,50 +532,113 @@ class TestComputeScores:
 
     def test_sorted_descending_by_bull_score(self) -> None:
         buys = [
-            {"ticker": "BIG", "company": "Big Co",
-             "notional_value": 50_000_000, "insider_count": 1, "transaction_count": 1},
-            {"ticker": "SMALL", "company": "Small Co",
-             "notional_value": 1_000, "insider_count": 1, "transaction_count": 1},
+            {
+                "ticker": "BIG",
+                "company": "Big Co",
+                "notional_value": 50_000_000,
+                "insider_count": 1,
+                "transaction_count": 1,
+            },
+            {
+                "ticker": "SMALL",
+                "company": "Small Co",
+                "notional_value": 1_000,
+                "insider_count": 1,
+                "transaction_count": 1,
+            },
         ]
         result = compute_scores(buys, [], [], [], [])
         tickers = [r["ticker"] for r in result]
         assert tickers.index("BIG") < tickers.index("SMALL")
 
     def test_stake_13d_scores_higher_than_13g_for_same_ticker(self) -> None:
-        stakes_13d = [{"ticker": "ACT", "company": "Active",
-                       "form_type": "SC 13D", "filer_name": "Activist",
-                       "filing_date": "2025-02-20", "percent_of_class": 8.0,
-                       "shares": 1_000_000}]
-        stakes_13g = [{"ticker": "PAS", "company": "Passive",
-                       "form_type": "SC 13G", "filer_name": "Passive Fund",
-                       "filing_date": "2025-02-20", "percent_of_class": 8.0,
-                       "shares": 1_000_000}]
+        stakes_13d = [
+            {
+                "ticker": "ACT",
+                "company": "Active",
+                "form_type": "SC 13D",
+                "filer_name": "Activist",
+                "filing_date": "2025-02-20",
+                "percent_of_class": 8.0,
+                "shares": 1_000_000,
+            }
+        ]
+        stakes_13g = [
+            {
+                "ticker": "PAS",
+                "company": "Passive",
+                "form_type": "SC 13G",
+                "filer_name": "Passive Fund",
+                "filing_date": "2025-02-20",
+                "percent_of_class": 8.0,
+                "shares": 1_000_000,
+            }
+        ]
         res_13d = compute_scores([], [], stakes_13d, [], [])
         res_13g = compute_scores([], [], stakes_13g, [], [])
         assert res_13d[0]["bull_score"] > res_13g[0]["bull_score"]
 
     def test_has_13d_flag_set_correctly(self) -> None:
-        stakes = [{"ticker": "FLG", "company": "Flag Co",
-                   "form_type": "SC 13D/A", "filer_name": "X",
-                   "filing_date": "2025-02-20", "percent_of_class": 6.0,
-                   "shares": 500_000}]
+        stakes = [
+            {
+                "ticker": "FLG",
+                "company": "Flag Co",
+                "form_type": "SC 13D/A",
+                "filer_name": "X",
+                "filing_date": "2025-02-20",
+                "percent_of_class": 6.0,
+                "shares": 500_000,
+            }
+        ]
         result = compute_scores([], [], stakes, [], [])
         assert result[0]["has_13d"] is True
         assert result[0]["has_13g"] is False
 
     def test_bull_score_bounded_0_to_100(self) -> None:
-        buys = [{"ticker": "MAX", "company": "Max Corp",
-                 "notional_value": 999_999_999, "insider_count": 10,
-                 "transaction_count": 10}]
-        clusters = [{"ticker": "MAX", "company": "Max Corp",
-                     "max_cluster_size": 10, "total_notional": 999_999_999}]
-        stakes = [{"ticker": "MAX", "company": "Max Corp",
-                   "form_type": "SC 13D", "filer_name": "X",
-                   "filing_date": "2025-02-20", "percent_of_class": 50.0,
-                   "shares": 5_000_000}]
-        surges = [{"ticker": "MAX", "surge_ratio": 100.0,
-                   "latest_notional": 1e9, "avg_notional": 1e7, "days_counted": 20}]
-        shorts = [{"ticker": "MAX", "short_ratio": 0.10,
-                   "prior_ratio": 0.90, "ratio_delta": -0.80}]
+        buys = [
+            {
+                "ticker": "MAX",
+                "company": "Max Corp",
+                "notional_value": 999_999_999,
+                "insider_count": 10,
+                "transaction_count": 10,
+            }
+        ]
+        clusters = [
+            {
+                "ticker": "MAX",
+                "company": "Max Corp",
+                "max_cluster_size": 10,
+                "total_notional": 999_999_999,
+            }
+        ]
+        stakes = [
+            {
+                "ticker": "MAX",
+                "company": "Max Corp",
+                "form_type": "SC 13D",
+                "filer_name": "X",
+                "filing_date": "2025-02-20",
+                "percent_of_class": 50.0,
+                "shares": 5_000_000,
+            }
+        ]
+        surges = [
+            {
+                "ticker": "MAX",
+                "surge_ratio": 100.0,
+                "latest_notional": 1e9,
+                "avg_notional": 1e7,
+                "days_counted": 20,
+            }
+        ]
+        shorts = [
+            {
+                "ticker": "MAX",
+                "short_ratio": 0.10,
+                "prior_ratio": 0.90,
+                "ratio_delta": -0.80,
+            }
+        ]
         result = compute_scores(buys, clusters, stakes, surges, shorts)
         assert 0.0 <= result[0]["bull_score"] <= 100.0

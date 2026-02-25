@@ -33,9 +33,9 @@ _SHORT_DROP_DENOM: float = 0.10
 _WEIGHTS: dict[str, int] = {
     "insider": 35,
     "cluster": 25,
-    "stake":   20,
-    "block":   12,
-    "short":    8,
+    "stake": 20,
+    "block": 12,
+    "short": 8,
 }
 
 assert sum(_WEIGHTS.values()) == 100, "Signal weights must sum to 100"
@@ -44,6 +44,7 @@ assert sum(_WEIGHTS.values()) == 100, "Signal weights must sum to 100"
 # ---------------------------------------------------------------------------
 # Component scorers  (each returns 0.0 – 1.0)
 # ---------------------------------------------------------------------------
+
 
 def _score_insider(notional_value: float) -> float:
     """Log-scaled fraction of the $100 M upper bound."""
@@ -91,6 +92,7 @@ def _score_short(ratio_delta: float | None) -> float:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def compute_scores(
     buys: list[dict[str, Any]],
@@ -141,61 +143,60 @@ def compute_scores(
             stake_map[ticker] = row
 
     all_tickers: set[str] = (
-        set(buy_map) | set(cluster_map) | set(stake_map) | set(surge_map) | set(short_map)
+        set(buy_map)
+        | set(cluster_map)
+        | set(stake_map)
+        | set(surge_map)
+        | set(short_map)
     )
 
     results: list[dict[str, Any]] = []
 
     for ticker in all_tickers:
-        buy_row     = buy_map.get(ticker)
+        buy_row = buy_map.get(ticker)
         cluster_row = cluster_map.get(ticker)
-        stake_row   = stake_map.get(ticker)
-        surge_row   = surge_map.get(ticker)
-        short_row   = short_map.get(ticker)
+        stake_row = stake_map.get(ticker)
+        surge_row = surge_map.get(ticker)
+        short_row = short_map.get(ticker)
 
-        company = (
-            (buy_row or cluster_row or stake_row or {}).get("company")
-            or ticker
-        )
+        company = (buy_row or cluster_row or stake_row or {}).get("company") or ticker
 
-        notional      = float(buy_row["notional_value"])   if buy_row     else 0.0
-        insider_count = int(buy_row["insider_count"])      if buy_row     else 0
+        notional = float(buy_row["notional_value"]) if buy_row else 0.0
+        insider_count = int(buy_row["insider_count"]) if buy_row else 0
         # Use the more granular cluster_size when available.
-        cluster_size  = (
+        cluster_size = (
             int(cluster_row["max_cluster_size"]) if cluster_row else insider_count
         )
-        stake_form    = stake_row["form_type"]    if stake_row  else None
-        surge_ratio   = float(surge_row["surge_ratio"])  if surge_row  else None
-        ratio_delta   = float(short_row["ratio_delta"])  if short_row  else None
+        stake_form = stake_row["form_type"] if stake_row else None
+        surge_ratio = float(surge_row["surge_ratio"]) if surge_row else None
+        ratio_delta = float(short_row["ratio_delta"]) if short_row else None
 
         bull_score = round(
-            _score_insider(notional)      * _WEIGHTS["insider"]
+            _score_insider(notional) * _WEIGHTS["insider"]
             + _score_cluster(cluster_size) * _WEIGHTS["cluster"]
-            + _score_stake(stake_form)     * _WEIGHTS["stake"]
-            + _score_block(surge_ratio)    * _WEIGHTS["block"]
-            + _score_short(ratio_delta)    * _WEIGHTS["short"],
+            + _score_stake(stake_form) * _WEIGHTS["stake"]
+            + _score_block(surge_ratio) * _WEIGHTS["block"]
+            + _score_short(ratio_delta) * _WEIGHTS["short"],
             1,
         )
 
         results.append(
             {
-                "ticker":            ticker,
-                "company":           company,
-                "bull_score":        bull_score,
-                "insider_notional":  notional,
-                "insider_count":     insider_count,
-                "cluster_size":      cluster_size,
-                "has_13d":           bool(stake_form and "13D" in stake_form),
-                "has_13g":           bool(
-                    stake_form
-                    and "13G" in stake_form
-                    and "13D" not in stake_form
+                "ticker": ticker,
+                "company": company,
+                "bull_score": bull_score,
+                "insider_notional": notional,
+                "insider_count": insider_count,
+                "cluster_size": cluster_size,
+                "has_13d": bool(stake_form and "13D" in stake_form),
+                "has_13g": bool(
+                    stake_form and "13G" in stake_form and "13D" not in stake_form
                 ),
-                "stake_form":        stake_form,
-                "stake_filer":       stake_row["filer_name"]      if stake_row else None,
-                "stake_pct":         stake_row["percent_of_class"] if stake_row else None,
+                "stake_form": stake_form,
+                "stake_filer": stake_row["filer_name"] if stake_row else None,
+                "stake_pct": stake_row["percent_of_class"] if stake_row else None,
                 "block_surge_ratio": surge_ratio,
-                "short_ratio":       float(short_row["short_ratio"]) if short_row else None,
+                "short_ratio": float(short_row["short_ratio"]) if short_row else None,
                 "short_ratio_delta": ratio_delta,
             }
         )

@@ -324,11 +324,11 @@ def cmd_report(args: argparse.Namespace) -> None:
     conn.execute("PRAGMA journal_mode=WAL")
 
     try:
-        buys     = insider_buys(conn, report_date, lookback)
+        buys = insider_buys(conn, report_date, lookback)
         clusters = cluster_buys(conn, report_date, lookback)
-        stakes   = new_large_stakes(conn, report_date, lookback)
-        surges   = block_surge(conn, report_date)
-        shorts   = short_momentum(conn, report_date)
+        stakes = new_large_stakes(conn, report_date, lookback)
+        surges = block_surge(conn, report_date)
+        shorts = short_momentum(conn, report_date)
     finally:
         conn.close()
 
@@ -420,10 +420,10 @@ def main() -> None:
     args = parser.parse_args()
 
     dispatch = {
-        "init-db":   cmd_init_db,
+        "init-db": cmd_init_db,
         "quarterly": cmd_quarterly,
-        "daily":     cmd_daily,
-        "report":    cmd_report,
+        "daily": cmd_daily,
+        "report": cmd_report,
     }
     dispatch[args.command](args)
 

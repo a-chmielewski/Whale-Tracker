@@ -11,6 +11,7 @@ from whale_tracker.config import PROJECT_ROOT
 # Value formatters
 # ---------------------------------------------------------------------------
 
+
 def _fmt_dollars(value: float | None) -> str:
     if not value:
         return "—"
@@ -56,14 +57,14 @@ def _stake_label(row: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 _COL_WIDTHS = {
-    "rank":     4,
-    "ticker":   8,
-    "score":    5,
-    "insider":  10,
+    "rank": 4,
+    "ticker": 8,
+    "score": 5,
+    "insider": 10,
     "insiders": 8,
-    "stake":    5,
-    "block":    6,
-    "short":    8,
+    "stake": 5,
+    "block": 6,
+    "short": 8,
 }
 
 _HEADER = (
@@ -124,7 +125,9 @@ def print_report(
         )
 
     print()
-    print(f"  {len(visible)} ticker(s) shown.  Scores are 0–100 composite bull signals.")
+    print(
+        f"  {len(visible)} ticker(s) shown.  Scores are 0–100 composite bull signals."
+    )
     print()
     _print_legend()
 
@@ -146,6 +149,7 @@ def _print_legend() -> None:
 # JSON export
 # ---------------------------------------------------------------------------
 
+
 def save_json(
     rows: list[dict[str, Any]],
     report_date: str,
@@ -160,15 +164,15 @@ def save_json(
     output_path = reports_dir / f"{report_date}.json"
 
     payload: dict[str, Any] = {
-        "report_date":  report_date,
+        "report_date": report_date,
         "generated_at": date.today().isoformat(),
-        "top":          top,
+        "top": top,
         "score_weights": {
             "insider_notional": 35,
-            "cluster_buying":   25,
-            "large_stake_13d":  20,
-            "block_surge":      12,
-            "short_drop":        8,
+            "cluster_buying": 25,
+            "large_stake_13d": 20,
+            "block_surge": 12,
+            "short_drop": 8,
         },
         "results": rows[:top],
     }

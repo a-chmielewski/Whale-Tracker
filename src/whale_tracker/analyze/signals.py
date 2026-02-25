@@ -24,6 +24,7 @@ def _rows(cursor: sqlite3.Cursor) -> list[dict]:
 # Signal 1 — Insider open-market purchases
 # ---------------------------------------------------------------------------
 
+
 def insider_buys(
     conn: sqlite3.Connection,
     end_date: str,
@@ -66,6 +67,7 @@ def insider_buys(
 # ---------------------------------------------------------------------------
 # Signal 2 — Cluster insider buying (2+ distinct insiders, same ticker, same day)
 # ---------------------------------------------------------------------------
+
 
 def cluster_buys(
     conn: sqlite3.Connection,
@@ -116,13 +118,16 @@ def cluster_buys(
         ORDER BY max_cluster_size DESC, total_notional DESC
     """
     return _rows(
-        conn.execute(sql, {"start": start, "end": end_date, "min_insiders": min_insiders})
+        conn.execute(
+            sql, {"start": start, "end": end_date, "min_insiders": min_insiders}
+        )
     )
 
 
 # ---------------------------------------------------------------------------
 # Signal 3 — New large-stake filings (SC 13D / SC 13G)
 # ---------------------------------------------------------------------------
+
 
 def new_large_stakes(
     conn: sqlite3.Connection,
@@ -283,6 +288,7 @@ def block_surge(
 # ---------------------------------------------------------------------------
 # Signal 5 — Short-interest momentum (dropping short ratio = bullish)
 # ---------------------------------------------------------------------------
+
 
 def short_momentum(
     conn: sqlite3.Connection,
