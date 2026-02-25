@@ -53,6 +53,7 @@ def insider_buys(
           AND t.transaction_date   BETWEEN :start AND :end
           AND s.issuer_ticker      IS NOT NULL
           AND s.issuer_ticker      != ''
+          AND UPPER(s.issuer_ticker) != 'NONE'
           AND t.transaction_shares IS NOT NULL
           AND t.transaction_price  IS NOT NULL
           AND t.transaction_price  > 0
@@ -98,6 +99,7 @@ def cluster_buys(
               AND t.transaction_date   BETWEEN :start AND :end
               AND s.issuer_ticker      IS NOT NULL
               AND s.issuer_ticker      != ''
+              AND UPPER(s.issuer_ticker) != 'NONE'
               AND t.transaction_shares IS NOT NULL
               AND t.transaction_price  IS NOT NULL
               AND t.transaction_price  > 0
@@ -150,6 +152,7 @@ def new_large_stakes(
         WHERE b.filing_date     BETWEEN :start AND :end
           AND b.issuer_ticker   IS NOT NULL
           AND b.issuer_ticker   != ''
+          AND UPPER(b.issuer_ticker) != 'NONE'
           AND b.form_type IN ('SC 13D', 'SC 13D/A', 'SC 13G', 'SC 13G/A')
         ORDER BY
             CASE WHEN b.form_type LIKE 'SC 13D%' THEN 0 ELSE 1 END,

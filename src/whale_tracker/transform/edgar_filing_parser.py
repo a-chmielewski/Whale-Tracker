@@ -380,7 +380,7 @@ _HEADER_PATTERNS = {
         r"SUBJECT COMPANY.*?<CONFORMED-NAME>(.+)", re.IGNORECASE | re.DOTALL
     ),
     "issuer_ticker": re.compile(
-        r"SUBJECT COMPANY.*?<ASSIGNED-SIC>.*?<TICKER>(\S+)", re.IGNORECASE | re.DOTALL
+        r"SUBJECT COMPANY.*?<TICKER>(\S+)", re.IGNORECASE | re.DOTALL
     ),
 }
 

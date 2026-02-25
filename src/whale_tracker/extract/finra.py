@@ -58,7 +58,19 @@ def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, A
         rate_limit()
         logger.info("Fetching FINRA short volume for %s", d)
         resp = requests.get(url, timeout=60)
-        resp.raise_for_status()
+        try:
+            resp.raise_for_status()
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status in (403, 404):
+                logger.info(
+                    "FINRA short volume not available for %s (HTTP %s)"
+                    " — likely a non-trading day, skipping",
+                    d,
+                    status,
+                )
+                return []
+            raise
         text = resp.text
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(text, encoding="utf-8")
@@ -137,8 +149,9 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
                 }
             )
 
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(rows, default=str), encoding="utf-8")
+        if rows:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, default=str), encoding="utf-8")
         logger.info("Parsed %d block-summary rows for %s", len(rows), d)
 
     except requests.HTTPError as exc:

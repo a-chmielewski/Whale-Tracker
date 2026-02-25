@@ -9,6 +9,7 @@ import csv
 import io
 import logging
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -65,43 +66,82 @@ def _clean(value: str | None) -> str | None:
     return v if v else None
 
 
+# The SEC 345 quarterly bulk data uses "DD-MON-YYYY" dates (e.g. "31-OCT-2025").
+# Convert to ISO "YYYY-MM-DD" for storage.
+def _iso_date(value: str | None) -> str | None:
+    raw = _clean(value)
+    if not raw:
+        return None
+    for fmt in ("%d-%b-%Y", "%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(raw, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return raw  # store as-is if no format matched
+
+
+def _parse_relationship(rel: str | None) -> tuple[int, int, int, int]:
+    """Parse RPTOWNER_RELATIONSHIP into (is_director, is_officer, is_ten_pct, is_other)."""
+    if not rel:
+        return 0, 0, 0, 0
+    rel_upper = rel.upper()
+    return (
+        1 if "DIRECTOR" in rel_upper else 0,
+        1 if "OFFICER" in rel_upper else 0,
+        1 if "10%" in rel_upper else 0,
+        1 if "OTHER" in rel_upper else 0,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Mapping functions:  raw TSV row → canonical dict matching schema.sql tables
+#
+# The SEC DERA Form 345 bulk format uses these column names (confirmed 2025-Q4):
+#   SUBMISSION:       DOCUMENT_TYPE, ISSUERCIK, ISSUERNAME, ISSUERTRADINGSYMBOL,
+#                     DATE_OF_ORIG_SUB, NOT_SUBJECT_SEC16
+#   REPORTINGOWNER:   RPTOWNERCIK, RPTOWNERNAME, RPTOWNER_RELATIONSHIP,
+#                     RPTOWNER_TITLE, RPTOWNER_STREET1/2, RPTOWNER_CITY,
+#                     RPTOWNER_STATE, RPTOWNER_ZIPCODE
+#   DERIV_TRANS:      UNDLYNG_SEC_TITLE, UNDLYNG_SEC_SHARES, EXCERCISE_DATE (sic)
+#   DERIV_HOLDING:    same underlying renames as DERIV_TRANS
 # ---------------------------------------------------------------------------
 
 
 def _map_submission(row: dict[str, str]) -> dict[str, Any]:
     return {
         "accession_number": _clean(row.get("ACCESSION_NUMBER")),
-        "filing_date": _clean(row.get("FILING_DATE")),
-        "form_type": _clean(row.get("FORM_TYPE")),
-        "issuer_cik": _clean(row.get("ISSUER_CIK")),
-        "issuer_name": _clean(row.get("ISSUER_NAME")),
-        "issuer_ticker": _clean(row.get("ISSUER_TRADING_SYMBOL")),
-        "period_of_report": _clean(row.get("PERIOD_OF_REPORT")),
-        "date_of_original": _clean(row.get("DATE_OF_ORIGINAL_SUBMISSION")),
+        "filing_date": _iso_date(row.get("FILING_DATE")),
+        "form_type": _clean(row.get("DOCUMENT_TYPE")),
+        "issuer_cik": _clean(row.get("ISSUERCIK")),
+        "issuer_name": _clean(row.get("ISSUERNAME")),
+        "issuer_ticker": _clean(row.get("ISSUERTRADINGSYMBOL")),
+        "period_of_report": _iso_date(row.get("PERIOD_OF_REPORT")),
+        "date_of_original": _iso_date(row.get("DATE_OF_ORIG_SUB")),
         "no_securities_owned": _safe_int(row.get("NO_SECURITIES_OWNED")),
-        "not_subject_to_section_16": _safe_int(row.get("NOT_SUBJECT_TO_SECTION_16")),
+        "not_subject_to_section_16": _safe_int(row.get("NOT_SUBJECT_SEC16")),
         "ingest_source": "BULK_345",
         "region": "US",
     }
 
 
 def _map_reporting_owner(row: dict[str, str]) -> dict[str, Any]:
+    is_dir, is_off, is_10pct, is_other = _parse_relationship(
+        row.get("RPTOWNER_RELATIONSHIP")
+    )
     return {
         "accession_number": _clean(row.get("ACCESSION_NUMBER")),
-        "owner_cik": _clean(row.get("OWNER_CIK")),
-        "owner_name": _clean(row.get("OWNER_NAME")),
-        "is_director": _safe_int(row.get("IS_DIRECTOR")),
-        "is_officer": _safe_int(row.get("IS_OFFICER")),
-        "is_ten_pct_owner": _safe_int(row.get("IS_TEN_PERCENT_OWNER")),
-        "is_other": _safe_int(row.get("IS_OTHER")),
-        "officer_title": _clean(row.get("OFFICER_TITLE")),
-        "street1": _clean(row.get("STREET1")),
-        "street2": _clean(row.get("STREET2")),
-        "city": _clean(row.get("CITY")),
-        "state": _clean(row.get("STATE")),
-        "zip_code": _clean(row.get("ZIP")),
+        "owner_cik": _clean(row.get("RPTOWNERCIK")),
+        "owner_name": _clean(row.get("RPTOWNERNAME")),
+        "is_director": is_dir,
+        "is_officer": is_off,
+        "is_ten_pct_owner": is_10pct,
+        "is_other": is_other,
+        "officer_title": _clean(row.get("RPTOWNER_TITLE")),
+        "street1": _clean(row.get("RPTOWNER_STREET1")),
+        "street2": _clean(row.get("RPTOWNER_STREET2")),
+        "city": _clean(row.get("RPTOWNER_CITY")),
+        "state": _clean(row.get("RPTOWNER_STATE")),
+        "zip_code": _clean(row.get("RPTOWNER_ZIPCODE")),
     }
 
 
@@ -110,8 +150,8 @@ def _map_nonderiv_trans(row: dict[str, str], idx: int) -> dict[str, Any]:
         "accession_number": _clean(row.get("ACCESSION_NUMBER")),
         "transaction_idx": idx,
         "security_title": _clean(row.get("SECURITY_TITLE")),
-        "transaction_date": _clean(row.get("TRANS_DATE")),
-        "deemed_execution_date": _clean(row.get("DEEMED_EXECUTION_DATE")),
+        "transaction_date": _iso_date(row.get("TRANS_DATE")),
+        "deemed_execution_date": _iso_date(row.get("DEEMED_EXECUTION_DATE")),
         "transaction_code": _clean(row.get("TRANS_CODE")),
         "equity_swap_involved": _safe_int(row.get("EQUITY_SWAP_INVOLVED")),
         "transaction_shares": _safe_float(row.get("TRANS_SHARES")),
@@ -140,19 +180,20 @@ def _map_deriv_trans(row: dict[str, str], idx: int) -> dict[str, Any]:
         "transaction_idx": idx,
         "security_title": _clean(row.get("SECURITY_TITLE")),
         "conversion_or_exercise_price": _safe_float(row.get("CONV_EXERCISE_PRICE")),
-        "transaction_date": _clean(row.get("TRANS_DATE")),
-        "deemed_execution_date": _clean(row.get("DEEMED_EXECUTION_DATE")),
+        "transaction_date": _iso_date(row.get("TRANS_DATE")),
+        "deemed_execution_date": _iso_date(row.get("DEEMED_EXECUTION_DATE")),
         "transaction_code": _clean(row.get("TRANS_CODE")),
         "equity_swap_involved": _safe_int(row.get("EQUITY_SWAP_INVOLVED")),
         "transaction_shares": _safe_float(row.get("TRANS_SHARES")),
         "transaction_price": _safe_float(row.get("TRANS_PRICEPERSHARE")),
         "transaction_acquired_disposed": _clean(row.get("TRANS_ACQUIRED_DISP_CD")),
-        "exercise_date": _clean(row.get("EXERCISE_DATE")),
-        "expiration_date": _clean(row.get("EXPIRATION_DATE")),
-        "underlying_security_title": _clean(row.get("UNDERLYING_SECURITY_TITLE")),
-        "underlying_security_shares": _safe_float(
-            row.get("UNDERLYING_SECURITY_SHARES")
+        # TSV has a typo: "EXCERCISE_DATE" (extra C) — handle both spellings
+        "exercise_date": _iso_date(
+            row.get("EXCERCISE_DATE") or row.get("EXERCISE_DATE")
         ),
+        "expiration_date": _iso_date(row.get("EXPIRATION_DATE")),
+        "underlying_security_title": _clean(row.get("UNDLYNG_SEC_TITLE")),
+        "underlying_security_shares": _safe_float(row.get("UNDLYNG_SEC_SHARES")),
         "shares_owned_after": _safe_float(row.get("SHRS_OWND_FOLWNG_TRANS")),
         "direct_or_indirect": _clean(row.get("DIRECT_INDIRECT_OWNERSHIP")),
         "nature_of_ownership": _clean(row.get("NATURE_OF_OWNERSHIP")),
@@ -165,12 +206,13 @@ def _map_deriv_holding(row: dict[str, str], idx: int) -> dict[str, Any]:
         "holding_idx": idx,
         "security_title": _clean(row.get("SECURITY_TITLE")),
         "conversion_or_exercise_price": _safe_float(row.get("CONV_EXERCISE_PRICE")),
-        "exercise_date": _clean(row.get("EXERCISE_DATE")),
-        "expiration_date": _clean(row.get("EXPIRATION_DATE")),
-        "underlying_security_title": _clean(row.get("UNDERLYING_SECURITY_TITLE")),
-        "underlying_security_shares": _safe_float(
-            row.get("UNDERLYING_SECURITY_SHARES")
+        # same EXCERCISE_DATE typo as in DERIV_TRANS
+        "exercise_date": _iso_date(
+            row.get("EXCERCISE_DATE") or row.get("EXERCISE_DATE")
         ),
+        "expiration_date": _iso_date(row.get("EXPIRATION_DATE")),
+        "underlying_security_title": _clean(row.get("UNDLYNG_SEC_TITLE")),
+        "underlying_security_shares": _safe_float(row.get("UNDLYNG_SEC_SHARES")),
         "shares_owned": _safe_float(row.get("SHRS_OWND_FOLWNG_TRANS")),
         "direct_or_indirect": _clean(row.get("DIRECT_INDIRECT_OWNERSHIP")),
         "nature_of_ownership": _clean(row.get("NATURE_OF_OWNERSHIP")),
