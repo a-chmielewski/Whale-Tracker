@@ -62,6 +62,14 @@ def _upsert_batch(
 # ── Public write functions ───────────────────────────────────────────────
 
 
+_REQUIRED_SUBMISSION_FIELDS: tuple[str, ...] = (
+    "accession_number",
+    "filing_date",
+    "form_type",
+    "issuer_cik",
+)
+
+
 def write_insider_data(
     submissions: list[dict[str, Any]],
     reporting_owners: list[dict[str, Any]],
@@ -73,11 +81,22 @@ def write_insider_data(
     db_path: Path | None = None,
 ) -> dict[str, int]:
     """Write insider-related data.  Returns dict of table → row count."""
+    valid_submissions = [
+        s for s in submissions if all(s.get(f) for f in _REQUIRED_SUBMISSION_FIELDS)
+    ]
+    skipped = len(submissions) - len(valid_submissions)
+    if skipped:
+        logger.warning(
+            "Skipping %d submission row(s) with NULL required fields "
+            "(accession_number / filing_date / form_type / issuer_cik)",
+            skipped,
+        )
+
     conn = _get_connection(db_path)
     try:
         counts = {}
         counts["insider_submissions"] = _upsert_batch(
-            conn, "insider_submissions", submissions
+            conn, "insider_submissions", valid_submissions
         )
         counts["insider_reporting_owners"] = _upsert_batch(
             conn, "insider_reporting_owners", reporting_owners

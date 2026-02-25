@@ -6,6 +6,9 @@ Usage examples:
     python -m whale_tracker.cli quarterly --source all --quarters 2024-Q1 2025-Q4
     python -m whale_tracker.cli daily --date 2025-02-24
     python -m whale_tracker.cli daily  # defaults to yesterday
+    python -m whale_tracker.cli report
+    python -m whale_tracker.cli report --date 2025-02-24 --lookback 7 --top 20
+    python -m whale_tracker.cli report --output json
 """
 
 import argparse
@@ -291,6 +294,54 @@ def cmd_daily(args: argparse.Namespace) -> None:
             logger.exception("Daily FINRA failed for %s", d)
 
 
+# ── report ───────────────────────────────────────────────────────────────
+
+
+def cmd_report(args: argparse.Namespace) -> None:
+    import sqlite3
+
+    from whale_tracker.analyze.formatter import print_report, save_json
+    from whale_tracker.analyze.scorer import compute_scores
+    from whale_tracker.analyze.signals import (
+        block_surge,
+        cluster_buys,
+        insider_buys,
+        new_large_stakes,
+        short_momentum,
+    )
+    from whale_tracker.config import get_db_path
+
+    if args.date:
+        report_date = args.date
+    else:
+        report_date = (date.today() - timedelta(days=1)).isoformat()
+
+    lookback: int = args.lookback
+    top: int = args.top
+
+    db_path = get_db_path()
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("PRAGMA journal_mode=WAL")
+
+    try:
+        buys = insider_buys(conn, report_date, lookback)
+        clusters = cluster_buys(conn, report_date, lookback)
+        stakes = new_large_stakes(conn, report_date, lookback)
+        surges = block_surge(conn, report_date)
+        shorts = short_momentum(conn, report_date)
+    finally:
+        conn.close()
+
+    scored = compute_scores(buys, clusters, stakes, surges, shorts)
+
+    if args.output == "json":
+        output_path = save_json(scored, report_date, top)
+        logger.info("Report saved to %s", output_path)
+        print(f"Report saved to {output_path}")
+    else:
+        print_report(scored, report_date, top)
+
+
 # ── init-db ──────────────────────────────────────────────────────────────
 
 
@@ -330,6 +381,36 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--date", help="Date in YYYY-MM-DD (default: yesterday)")
     d.add_argument("--sources", help="Comma-separated: edgar,finra (default: both)")
 
+    # report
+    r = sub.add_parser(
+        "report",
+        help="Generate daily bull signal report from the database",
+    )
+    r.add_argument(
+        "--date",
+        help="Report date in YYYY-MM-DD (default: yesterday)",
+    )
+    r.add_argument(
+        "--lookback",
+        type=int,
+        default=7,
+        metavar="DAYS",
+        help="Days to look back for insider/stake signals (default: 7)",
+    )
+    r.add_argument(
+        "--top",
+        type=int,
+        default=20,
+        metavar="N",
+        help="Number of top tickers to display (default: 20)",
+    )
+    r.add_argument(
+        "--output",
+        choices=["console", "json"],
+        default="console",
+        help="Output format: console table (default) or JSON file",
+    )
+
     return parser
 
 
@@ -342,6 +423,7 @@ def main() -> None:
         "init-db": cmd_init_db,
         "quarterly": cmd_quarterly,
         "daily": cmd_daily,
+        "report": cmd_report,
     }
     dispatch[args.command](args)
 

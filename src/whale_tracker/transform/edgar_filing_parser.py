@@ -367,20 +367,55 @@ def parse_ownership_xml(raw_text: str, accession_number: str) -> dict[str, Any] 
 
 # ── Form 13D / 13G (beneficial ownership) ───────────────────────────────
 
-# Header patterns found in SGML wrappers of SC 13D/13G filings
+# EDGAR daily-index files use the full "SCHEDULE 13D/G" spelling while the
+# SGML <TYPE> tag inside the filing can use either spelling.  Both are matched
+# and then normalised to the abbreviated "SC 13D/G" form so that downstream
+# SQL filters (which use the short form) continue to work unchanged.
+_SCHEDULE_FORM_RE = re.compile(r"<TYPE>((?:SC |SCHEDULE )13[DG](?:/A)?)", re.IGNORECASE)
+_FORM_TYPE_NORMALISE = {
+    "SCHEDULE 13D": "SC 13D",
+    "SCHEDULE 13D/A": "SC 13D/A",
+    "SCHEDULE 13G": "SC 13G",
+    "SCHEDULE 13G/A": "SC 13G/A",
+}
+
+# Header patterns for SC 13D/13G filings.
+#
+# EDGAR produces two SGML formats depending on the era/system:
+#   Old (SGML-tag):  <CIK>0000055555  /  <CONFORMED-NAME>Acme  /  <FILED>20250220
+#   New (text-key):  CENTRAL INDEX KEY: 0001275158  /
+#                    COMPANY CONFORMED NAME: Acme Corp  /
+#                    FILED AS OF DATE: 20260224
+#
+# Each pattern accepts both variants so that real-world filings are parsed
+# correctly.  issuer_ticker is intentionally absent: the EDGAR SGML header
+# does not include a <TICKER> field for subject companies; tickers are
+# recovered via a CIK join against insider_submissions in the signals layer.
 _HEADER_PATTERNS = {
-    "filer_cik": re.compile(r"<CIK>(\d+)", re.IGNORECASE),
-    "filer_name": re.compile(r"<CONFORMED-NAME>(.+)", re.IGNORECASE),
-    "form_type": re.compile(r"<TYPE>(SC 13[DG][/A]*)", re.IGNORECASE),
-    "filing_date": re.compile(r"<FILED>(\d{8})", re.IGNORECASE),
+    # Filer CIK: match from the "FILER:" or "FILED BY:" section header
+    "filer_cik": re.compile(
+        r"(?:^FILER\b|FILED BY\b).*?(?:<CIK>|CENTRAL INDEX KEY:\s*)(\d+)",
+        re.IGNORECASE | re.DOTALL | re.MULTILINE,
+    ),
+    # Filer name: same section — stop at end of line (no DOTALL on capture)
+    "filer_name": re.compile(
+        r"(?:^FILER\b|FILED BY\b).*?(?:<CONFORMED-NAME>|COMPANY CONFORMED NAME:\s*)([^\n\r]+)",
+        re.IGNORECASE | re.DOTALL | re.MULTILINE,
+    ),
+    # Filing date: <FILED>YYYYMMDD  OR  FILED AS OF DATE: YYYYMMDD
+    "filing_date": re.compile(
+        r"(?:<FILED>|FILED AS OF DATE:\s*)(\d{8})",
+        re.IGNORECASE,
+    ),
+    # Issuer CIK: within the SUBJECT COMPANY block
     "issuer_cik": re.compile(
-        r"SUBJECT COMPANY.*?<CIK>(\d+)", re.IGNORECASE | re.DOTALL
+        r"SUBJECT COMPANY.*?(?:<CIK>|CENTRAL INDEX KEY:\s*)(\d+)",
+        re.IGNORECASE | re.DOTALL,
     ),
+    # Issuer name: within the SUBJECT COMPANY block — stop at end of line
     "issuer_name": re.compile(
-        r"SUBJECT COMPANY.*?<CONFORMED-NAME>(.+)", re.IGNORECASE | re.DOTALL
-    ),
-    "issuer_ticker": re.compile(
-        r"SUBJECT COMPANY.*?<ASSIGNED-SIC>.*?<TICKER>(\S+)", re.IGNORECASE | re.DOTALL
+        r"SUBJECT COMPANY.*?(?:<CONFORMED-NAME>|COMPANY CONFORMED NAME:\s*)([^\n\r]+)",
+        re.IGNORECASE | re.DOTALL,
     ),
 }
 
@@ -411,6 +446,12 @@ def parse_13d_13g(raw_text: str, accession_number: str) -> dict[str, Any] | None
         "ingest_source": "EDGAR_DAILY",
         "region": "US",
     }
+
+    # Extract and normalise form type (handles both "SC 13D" and "SCHEDULE 13D")
+    m = _SCHEDULE_FORM_RE.search(raw_text)
+    if m:
+        raw_form = m.group(1).strip().upper()
+        result["form_type"] = _FORM_TYPE_NORMALISE.get(raw_form, raw_form)
 
     for key, pattern in _HEADER_PATTERNS.items():
         m = pattern.search(raw_text)

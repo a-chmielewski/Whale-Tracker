@@ -12,7 +12,7 @@ Both datasets are requested for a single date and returned as JSON.
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +58,19 @@ def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, A
         rate_limit()
         logger.info("Fetching FINRA short volume for %s", d)
         resp = requests.get(url, timeout=60)
-        resp.raise_for_status()
+        try:
+            resp.raise_for_status()
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status in (403, 404):
+                logger.info(
+                    "FINRA short volume not available for %s (HTTP %s)"
+                    " — likely a non-trading day, skipping",
+                    d,
+                    status,
+                )
+                return []
+            raise
         text = resp.text
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(text, encoding="utf-8")
@@ -91,24 +103,31 @@ def fetch_short_sale_volume(d: date, *, force: bool = False) -> list[dict[str, A
 
 
 def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]:
-    """Fetch block-trade summary from the FINRA Query API for *d*.
+    """Fetch per-ticker weekly block-trade data from the FINRA OTC weeklySummary API.
 
-    The FINRA OTC Transparency data publishes block summary with a delay.
-    If the API is unavailable or the dataset is not found, returns an empty list.
+    The ``/weeklySummary`` dataset provides per-security block trade statistics
+    at weekly granularity, keyed by ``weekStartDate`` (Monday).  The previous
+    ``/blocksSummary`` endpoint was an ATS market-participant summary with no
+    per-ticker symbol field.
+
+    Returns rows with keys: trade_date (weekStartDate), symbol, total_trades,
+    total_shares, total_notional, ingest_source.
     """
-    cache_file = _cache_path("block_summary", d, ".json")
+    # Compute the Monday of the week that contains *d*
+    week_start = d - timedelta(days=d.weekday())
+    cache_file = _cache_path("block_summary", week_start, ".json")
 
     if cache_file.exists() and not force:
-        logger.info("Cache hit: FINRA block summary %s", d)
+        logger.info("Cache hit: FINRA block summary week of %s", week_start)
         return json.loads(cache_file.read_text(encoding="utf-8"))
 
-    url = f"{FINRA_API_BASE}/blocksSummary"
+    url = f"{FINRA_API_BASE}/weeklySummary"
     params: dict[str, str | int] = {
         "compareFilters": json.dumps(
             [
                 {
-                    "fieldName": "tradeReportDate",
-                    "fieldValue": d.isoformat(),
+                    "fieldName": "weekStartDate",
+                    "fieldValue": week_start.isoformat(),
                     "compareType": "EQUAL",
                 }
             ]
@@ -120,35 +139,45 @@ def fetch_block_summary(d: date, *, force: bool = False) -> list[dict[str, Any]]
     rows: list[dict[str, Any]] = []
     try:
         rate_limit()
-        logger.info("Fetching FINRA block summary for %s", d)
+        logger.info("Fetching FINRA weekly block summary for week of %s", week_start)
         resp = requests.get(url, params=params, headers=_HEADERS, timeout=60)
         resp.raise_for_status()
         raw = resp.json()
 
         for rec in raw:
+            symbol = rec.get("issueSymbolIdentifier", "")
+            if not symbol:
+                continue
             rows.append(
                 {
-                    "trade_date": d.isoformat(),
-                    "symbol": rec.get("symbolCode", rec.get("symbol", "")),
-                    "total_trades": rec.get("totalNbOfTrades"),
-                    "total_shares": rec.get("totalQuantity"),
-                    "total_notional": rec.get("totalNotional"),
+                    "trade_date": rec.get("weekStartDate", week_start.isoformat()),
+                    "symbol": symbol,
+                    "total_trades": rec.get("totalWeeklyTradeCount"),
+                    "total_shares": rec.get("totalWeeklyShareQuantity"),
+                    "total_notional": rec.get("totalNotionalSum"),
                     "ingest_source": "FINRA",
                 }
             )
 
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(rows, default=str), encoding="utf-8")
-        logger.info("Parsed %d block-summary rows for %s", len(rows), d)
+        if rows:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, default=str), encoding="utf-8")
+        logger.info(
+            "Parsed %d weekly block-summary rows for week of %s", len(rows), week_start
+        )
 
     except requests.HTTPError as exc:
         status = exc.response.status_code if exc.response is not None else None
         logger.warning(
-            "FINRA block summary HTTP %s for %s — returning empty",
+            "FINRA weekly block summary HTTP %s for week of %s — returning empty",
             status,
-            d,
+            week_start,
         )
     except Exception:
-        logger.warning("FINRA block summary failed for %s", d, exc_info=True)
+        logger.warning(
+            "FINRA weekly block summary failed for week of %s",
+            week_start,
+            exc_info=True,
+        )
 
     return rows
