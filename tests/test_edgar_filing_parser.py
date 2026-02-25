@@ -155,3 +155,55 @@ def test_parse_13d() -> None:
 def test_parse_13d_no_form_type() -> None:
     result = parse_13d_13g("<html>random content</html>", "bad")
     assert result is None
+
+
+SAMPLE_SCHEDULE_13D_SGML = """\
+<SEC-DOCUMENT>0001731122-26-000291.txt : 20260224
+<SEC-HEADER>0001731122-26-000291.hdr.sgml : 20260224
+<ACCEPTANCE-DATETIME>20260224090458
+ACCESSION NUMBER:		0001731122-26-000291
+CONFORMED SUBMISSION TYPE:	SCHEDULE 13D
+FILED AS OF DATE:		20260224
+
+SUBJECT COMPANY:
+
+	COMPANY DATA:
+		COMPANY CONFORMED NAME:			NOODLES & Co
+		CENTRAL INDEX KEY:			0001275158
+		FISCAL YEAR END:			1229
+
+	FILING VALUES:
+		FORM TYPE:		SCHEDULE 13D
+
+FILED BY:
+
+	COMPANY DATA:
+		COMPANY CONFORMED NAME:			Galloway Capital Partners, LLC
+		CENTRAL INDEX KEY:			0001991451
+
+	FILING VALUES:
+		FORM TYPE:		SCHEDULE 13D
+
+</SEC-HEADER>
+<DOCUMENT>
+<TYPE>SCHEDULE 13D
+<SEQUENCE>1
+<FILENAME>schedule13d.htm
+<TEXT>
+Percent of Class: 8.2%
+Aggregate Amount Beneficially Owned: 5,000,000
+</TEXT>
+</DOCUMENT>
+"""
+
+
+def test_parse_schedule_13d_normalises_to_sc_form() -> None:
+    """EDGAR daily index emits 'SCHEDULE 13D'; parser must normalise to 'SC 13D'."""
+    result = parse_13d_13g(SAMPLE_SCHEDULE_13D_SGML, "0001731122-26-000291")
+    assert result is not None
+    assert result["form_type"] == "SC 13D"
+    assert result["issuer_cik"] == "0001275158"
+    assert result["issuer_name"] == "NOODLES & Co"
+    assert result["filer_name"] == "Galloway Capital Partners, LLC"
+    assert result["percent_of_class"] == 8.2
+    assert result["shares_beneficially_owned"] == 5_000_000.0

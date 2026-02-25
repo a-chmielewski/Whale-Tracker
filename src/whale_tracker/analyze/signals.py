@@ -139,20 +139,31 @@ def new_large_stakes(
              percent_of_class, shares
     """
     start = _start_date(end_date, lookback_days)
+    # issuer_ticker may be NULL because EDGAR SGML headers omit the <TICKER>
+    # field for subject companies.  Fall back to the ticker stored on any
+    # matching insider_submissions row for the same issuer CIK.
     sql = """
+        WITH cik_tickers AS (
+            SELECT issuer_cik, issuer_ticker
+            FROM   insider_submissions
+            WHERE  issuer_ticker IS NOT NULL
+              AND  issuer_ticker != ''
+            GROUP BY issuer_cik
+        )
         SELECT
-            b.issuer_ticker                     AS ticker,
-            b.issuer_name                       AS company,
+            COALESCE(b.issuer_ticker, ct.issuer_ticker)  AS ticker,
+            b.issuer_name                                AS company,
             b.filer_name,
             b.form_type,
             b.filing_date,
             b.percent_of_class,
-            b.shares_beneficially_owned         AS shares
+            b.shares_beneficially_owned                  AS shares
         FROM beneficial_ownership_filings b
-        WHERE b.filing_date     BETWEEN :start AND :end
-          AND b.issuer_ticker   IS NOT NULL
-          AND b.issuer_ticker   != ''
-          AND UPPER(b.issuer_ticker) != 'NONE'
+        LEFT JOIN cik_tickers ct ON b.issuer_cik = ct.issuer_cik
+        WHERE b.filing_date BETWEEN :start AND :end
+          AND COALESCE(b.issuer_ticker, ct.issuer_ticker) IS NOT NULL
+          AND COALESCE(b.issuer_ticker, ct.issuer_ticker) != ''
+          AND UPPER(COALESCE(b.issuer_ticker, ct.issuer_ticker)) != 'NONE'
           AND b.form_type IN ('SC 13D', 'SC 13D/A', 'SC 13G', 'SC 13G/A')
         ORDER BY
             CASE WHEN b.form_type LIKE 'SC 13D%' THEN 0 ELSE 1 END,
@@ -165,22 +176,40 @@ def new_large_stakes(
 # Signal 4 — Block trade volume surge
 # ---------------------------------------------------------------------------
 
+# Minimum baseline shares/day to exclude micro-cap noise when using the
+# RegSHO volume fallback.  500 K shares/day keeps mid/large-caps only.
+_MIN_BASELINE_VOL: int = 500_000
+
+
 def block_surge(
     conn: sqlite3.Connection,
     end_date: str,
     baseline_days: int = 20,
 ) -> list[dict]:
-    """Tickers whose block-trade notional on *end_date* exceeds 1.5x their
-    trailing *baseline_days* average (excluding *end_date* itself).
+    """Tickers with an unusual trading-volume surge relative to their
+    trailing *baseline_days* average.
+
+    Primary source: ``finra_block_summary`` (FINRA OTC per-ticker block data).
+    Fallback: ``finra_short_interest`` total_volume (RegSHO consolidated daily
+    volume), used automatically when ``finra_block_summary`` has no rows.
+    The fallback filters out micro-caps (baseline avg < 500 K shares/day) to
+    reduce noise.
 
     Columns: ticker, latest_notional, avg_notional, surge_ratio, days_counted
     """
     offset = f"-{baseline_days} days"
-    sql = """
-        WITH latest AS (
+
+    # --- Primary: per-ticker FINRA block summary data ---
+    block_sql = """
+        WITH most_recent_date AS (
+            SELECT MAX(trade_date) AS latest_date
+            FROM   finra_block_summary
+            WHERE  trade_date <= :end_date
+        ),
+        latest AS (
             SELECT symbol AS ticker, total_notional AS latest_notional
             FROM   finra_block_summary
-            WHERE  trade_date = :end_date
+            WHERE  trade_date = (SELECT latest_date FROM most_recent_date)
         ),
         baseline AS (
             SELECT
@@ -188,8 +217,8 @@ def block_surge(
                 AVG(total_notional)     AS avg_notional,
                 COUNT(*)                AS days_counted
             FROM   finra_block_summary
-            WHERE  trade_date <  :end_date
-              AND  trade_date >= DATE(:end_date, :offset)
+            WHERE  trade_date <  (SELECT latest_date FROM most_recent_date)
+              AND  trade_date >= DATE((SELECT latest_date FROM most_recent_date), :offset)
             GROUP BY symbol
         )
         SELECT
@@ -204,7 +233,51 @@ def block_surge(
           AND CAST(l.latest_notional AS REAL) / b.avg_notional >= 1.5
         ORDER BY surge_ratio DESC
     """
-    return _rows(conn.execute(sql, {"end_date": end_date, "offset": offset}))
+    rows = _rows(conn.execute(block_sql, {"end_date": end_date, "offset": offset}))
+    if rows:
+        return rows
+
+    # --- Fallback: RegSHO total_volume surge from finra_short_interest ---
+    volume_sql = """
+        WITH most_recent_date AS (
+            SELECT MAX(report_date) AS latest_date
+            FROM   finra_short_interest
+            WHERE  report_date <= :end_date
+        ),
+        latest AS (
+            SELECT symbol AS ticker, total_volume AS latest_notional
+            FROM   finra_short_interest
+            WHERE  report_date = (SELECT latest_date FROM most_recent_date)
+        ),
+        baseline AS (
+            SELECT
+                symbol                  AS ticker,
+                AVG(total_volume)       AS avg_notional,
+                COUNT(*)                AS days_counted
+            FROM   finra_short_interest
+            WHERE  report_date <  (SELECT latest_date FROM most_recent_date)
+              AND  report_date >= DATE((SELECT latest_date FROM most_recent_date), :offset)
+            GROUP BY symbol
+            HAVING COUNT(*) >= 5
+        )
+        SELECT
+            l.ticker,
+            l.latest_notional,
+            b.avg_notional,
+            CAST(l.latest_notional AS REAL) / NULLIF(b.avg_notional, 0) AS surge_ratio,
+            b.days_counted
+        FROM  latest   l
+        JOIN  baseline b ON l.ticker = b.ticker
+        WHERE b.avg_notional >= :min_vol
+          AND CAST(l.latest_notional AS REAL) / b.avg_notional >= 1.5
+        ORDER BY surge_ratio DESC
+    """
+    return _rows(
+        conn.execute(
+            volume_sql,
+            {"end_date": end_date, "offset": offset, "min_vol": _MIN_BASELINE_VOL},
+        )
+    )
 
 
 # ---------------------------------------------------------------------------

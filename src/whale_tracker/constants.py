@@ -32,7 +32,17 @@ EDGAR_DAILY_INDEX_BASE = "https://www.sec.gov/Archives/edgar/daily-index"
 EDGAR_ARCHIVES_BASE = "https://www.sec.gov/Archives"
 
 DAILY_FORM_TYPES_INSIDER = {"3", "3/A", "4", "4/A", "5", "5/A"}
-DAILY_FORM_TYPES_BENEFICIAL = {"SC 13D", "SC 13D/A", "SC 13G", "SC 13G/A"}
+DAILY_FORM_TYPES_BENEFICIAL = {
+    "SC 13D",
+    "SC 13D/A",
+    "SC 13G",
+    "SC 13G/A",
+    # EDGAR daily index emits the full "SCHEDULE" spelling, not the "SC" abbreviation
+    "SCHEDULE 13D",
+    "SCHEDULE 13D/A",
+    "SCHEDULE 13G",
+    "SCHEDULE 13G/A",
+}
 DAILY_FORM_TYPES_ALL = DAILY_FORM_TYPES_INSIDER | DAILY_FORM_TYPES_BENEFICIAL
 
 # ---------------------------------------------------------------------------
@@ -64,7 +74,7 @@ TRANSACTION_CODES = {
 
 FINRA_QUERY_API_BASE = "https://api.finra.org/data/group/otcMarket"
 FINRA_SHORT_INTEREST_DATASET = "consolidatedShortInterest"
-FINRA_BLOCK_SUMMARY_DATASET = "blocksSummary"
+FINRA_BLOCK_SUMMARY_DATASET = "weeklySummary"
 
 # ---------------------------------------------------------------------------
 # Misc
