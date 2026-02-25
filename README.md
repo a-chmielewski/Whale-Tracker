@@ -1,6 +1,8 @@
 # Whale Tracker
 
-ETL pipeline for tracking insider trading (SEC Form 3/4/5), institutional holdings (SEC Form 13F), beneficial ownership changes (13D/13G), and daily market signals (FINRA block trades, short interest).
+ETL pipeline and daily signal report for tracking insider trading (SEC Form 3/4/5), institutional holdings (SEC Form 13F), beneficial ownership changes (13D/13G), and daily market signals (FINRA block trades, short interest).
+
+Data is normalised into SQLite and analysed by a scoring engine that produces a ranked daily digest of tickers showing signs of unusual smart-money accumulation.
 
 ## Quick Start
 
@@ -36,6 +38,12 @@ python -m whale_tracker.cli daily --date 2025-02-24
 
 # Run only EDGAR daily (skip FINRA)
 python -m whale_tracker.cli daily --date 2025-02-24 --sources edgar
+
+# Generate daily bull signal report (console table, defaults to yesterday)
+python -m whale_tracker.cli report
+
+# Report for a specific date with 14-day lookback, top 30, save as JSON
+python -m whale_tracker.cli report --date 2025-02-24 --lookback 14 --top 30 --output json
 
 # Run tests
 pytest tests/ -v
@@ -121,7 +129,53 @@ CLI (cli.py)
  |    |-- transform/finra.py      --> validate FINRA data
  |    +-- load/writer.py          --> idempotent upsert to SQLite
  |
+ |-- report mode
+ |    |-- analyze/signals.py      --> 5 SQL signal queries against SQLite
+ |    |-- analyze/scorer.py       --> per-ticker weighted bull_score (0–100)
+ |    +-- analyze/formatter.py    --> console table + JSON file output
+ |
  +-- extract/base.py              --> shared HTTP: rate limiting, retries, caching
+```
+
+## Daily Bull Signal Report
+
+The `report` command scores every ticker that appeared in any signal and prints a ranked table:
+
+```
+==============================================================
+  Whale Tracker — Bull Signal Report  2025-02-24
+==============================================================
+
+Rank  Ticker    Score    Insider $  Insiders  Stake   Block   Short Δ  Company
+─────────────────────────────────────────────────────────────────────────────────
+   1  ACME       73.5      $2.1M         3     13D      4.2x    -12.0%  Acme Corp
+   2  XYZ        58.0      $800K         1      —       2.8x     -5.3%  Xyz Inc
+   3  FOO        41.0        —           0     13G        —      -8.1%  Foo Holdings
+  ...
+```
+
+### Signals and weights
+
+| Signal | Weight | Source table | Description |
+|---|---|---|---|
+| Insider open-market buys | 35 | `insider_nonderiv_transactions` | Log-scaled total notional of `P` (open-market purchase) transactions filed in the lookback window |
+| Cluster insider buying | 25 | same | 2+ distinct insiders buying the same ticker on the same day — indicates coordinated conviction |
+| New large stake (SC 13D/13G) | 20 | `beneficial_ownership_filings` | Activist 13D scores full weight; passive 13G scores half weight |
+| Block trade surge | 12 | `finra_block_summary` | Today's block notional vs 20-day trailing average — unusual institutional accumulation |
+| Short ratio drop | 8 | `finra_short_interest` | Day-over-day drop in short_volume / total_volume — easing shorting pressure |
+
+### Recommended daily workflow
+
+```bash
+# 1. Ingest yesterday's data
+python -m whale_tracker.cli daily
+
+# 2. Generate and review the report
+python -m whale_tracker.cli report
+
+# 3. Optionally save as JSON for downstream use
+python -m whale_tracker.cli report --output json
+# → data/reports/YYYY-MM-DD.json
 ```
 
 ## Runbook
@@ -131,17 +185,20 @@ CLI (cli.py)
 Re-running with the same quarter is idempotent (INSERT OR REPLACE by primary key).
 New quarters: check [SEC DERA 345](https://www.sec.gov/about/dera_form-345) and [SEC 13F](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets) for new ZIPs.
 
-### Daily updates
+### Daily updates and report
 
 Run once per business day, ideally after market close (e.g. 7 PM ET via cron/Task Scheduler):
 
 ```bash
 python -m whale_tracker.cli daily
+python -m whale_tracker.cli report
 ```
 
 The EDGAR daily index for a given date is available after all filings for that day are processed.
 If a filing fetch fails (timeout, 429), it is logged and skipped; the rest of the day continues.
 Re-running the same date is idempotent.
+
+The `report` command reads only from the local database — it makes no network requests and can be re-run as many times as needed with different `--lookback` or `--top` values.
 
 ### Rate limits
 
